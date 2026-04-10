@@ -6,7 +6,13 @@ const movieSchema = new mongoose.Schema(
     genre: { type: String, trim: true },
     year: { type: Number, min: 1888 },
     posterUrl: { type: String, default: '' },
-    posterPublicId: { type: String, default: '' }
+    posterPublicId: { type: String, default: '' },
+    reviews: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Review'
+      }
+    ]
   },
   { timestamps: true }
 )

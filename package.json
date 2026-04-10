@@ -2,11 +2,11 @@
   "name": "proyecto8apirestfiles",
   "version": "1.0.0",
   "description": "API REST de películas y reviews con subida de archivos a Cloudinary (Node.js, Express, MongoDB Atlas).",
-  "main": "src/utils/server.js",
+  "main": "server.js",
   "scripts": {
     "test": "echo \"No tests configured yet\"",
-    "dev": "nodemon src/utils/server.js",
-    "start": "node src/utils/server.js",
+    "dev": "nodemon server.js",
+    "start": "node server.js",
     "seed": "node seed/seedMovies.js"
   },
   "keywords": [

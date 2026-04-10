@@ -1,6 +1,6 @@
 # API REST Files – Movies & Reviews
 
-API REST desarrollada con **Node.js**, **Express** y **MongoDB Atlas**, que gestiona películas y reseñas con subida de archivos a **Cloudinary**.  
+API REST desarrollada con **Node.js**, **Express** y **MongoDB Atlas** que permite gestionar películas y reseñas con subida de archivos a **Cloudinary**.
 Cada modelo tiene asociado un archivo en la nube (**póster** de película y **adjunto** en la review) y se garantiza que los archivos se eliminan de Cloudinary cuando dejan de usarse en la base de datos.
 
 ---
@@ -40,7 +40,7 @@ Cada modelo tiene asociado un archivo en la nube (**póster** de película y **a
 ```text
 Proyecto8APIRESTFILES/
 ├── seed/
-│   └── seedMovies.js
+│   ├── seedMovies.js
 │   └── movies.data.js
 ├── src/
 │   ├── config/
@@ -58,16 +58,23 @@ Proyecto8APIRESTFILES/
 │   ├── routes/
 │   │   ├── movies.routes.js
 │   │   └── reviews.routes.js
-│   └── utils/
-│       ├── app.js
-│       └── server.js
+│   └── app.js
 ├── .env
 ├── .env.example
 ├── .gitignore
 ├── package.json
 ├── package-lock.json
+├── server.js
 └── README.md
 ```
+
+**Nota sobre la estructura**
+
+La estructura actual separa controllers, models, routes y middlewares en carpetas independientes dentro de `src/`.
+
+Como mejora opcional, se podría agrupar todo dentro de una carpeta `api/` para seguir una arquitectura más modular y escalable.
+
+No se ha aplicado este cambio en esta fase para evitar introducir errores en rutas ya funcionales y priorizar la estabilidad del proyecto.
 
 ---
 
@@ -124,39 +131,87 @@ GET `/health`
 
 ### 4.1. Movie
 
-Modelo `Movie`:
+```js
+const mongoose = require('mongoose')
 
-- `title` (String, required)
+const movieSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    genre: { type: String, trim: true },
+    year: { type: Number, min: 1888 },
+    posterUrl: { type: String, default: '' },
+    posterPublicId: { type: String, default: '' },
+    reviews: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Review'
+      }
+    ]
+  },
+  { timestamps: true }
+)
 
-- `genre` (String)
-
-- `year` (Number)
-
-- `posterUrl` (String) → URL de la imagen subida a Cloudinary
-
-- `posterPublicId` (String) → public_id de Cloudinary para poder eliminar/reemplazar el archivo
+module.exports = mongoose.model('Movie', movieSchema)
+```
 
 ### 4.2. Review
 
-Modelo `Review`:
+```js
+const mongoose = require('mongoose')
 
-- `movie` (ObjectId, ref: Movie, required) → relación con Movie
+const reviewSchema = new mongoose.Schema(
+  {
+    movie: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Movie',
+      required: true
+    },
+    rating: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 5
+    },
+    comment: {
+      type: String,
+      trim: true
+    },
+    attachmentUrl: {
+      type: String,
+      default: ''
+    },
+    attachmentPublicId: {
+      type: String,
+      default: ''
+    }
+  },
+  { timestamps: true }
+)
 
-- `rating` (Number, required, 1–5)
-
-- `comment` (String)
-
-- `attachmentUrl` (String) → URL del archivo adjunto en Cloudinary
-
-- `attachmentPublicId` (String) → public_id de Cloudinary para eliminar/reemplazar el archivo
+module.exports = mongoose.model('Review', reviewSchema)
+```
 
 ### 4.3. Relación entre colecciones
 
-- Una **Movie** puede tener **múltiples Reviews.**
-
+- Una **Movie** puede tener **múltiples Reviews**.
 - El campo `Review.movie` es un `ObjectId` con `ref: 'Movie'`.
+- El modelo `Movie` mantiene un array `reviews` con referencias a las reviews asociadas.
 
-- En los endpoints de Reviews se utiliza `populate` para devolver información básica de la película asociada.
+### Gestión de la relación y persistencia de datos
+
+Se ha implementado una gestión controlada de la relación entre colecciones para garantizar la consistencia de los datos:
+
+- Al crear una review, su `_id` se añade al array `reviews` de la película mediante `$addToSet`, evitando duplicados.
+- Al eliminar una review, su referencia se elimina del array de la película mediante `$pull`.
+- Al actualizar una review y cambiar su película asociada:
+  - Se elimina la referencia en la película anterior.
+  - Se añade a la nueva película.
+
+De esta forma se asegura que:
+
+- No se generan duplicados en las relaciones.
+- No quedan referencias inválidas.
+- No se sobrescriben datos existentes de forma incorrecta.
 
 ---
 
@@ -364,12 +419,23 @@ GET `/movies`
 
 - La API está diseñada para no dejar archivos huérfanos en Cloudinary:
   - Borrado al eliminar recursos.
-
   - Reemplazo controlado en los `PUT`.
-
   - Limpieza en caso de errores de validación.
 
 - Se ha intentado reutilizar al máximo la configuración de Cloudinary a través de la función `buildStorage(folderName)` para gestionar distintas carpetas (`movies`, `reviews`) con la misma lógica.
+
+- Se han implementado validaciones adicionales para mejorar la robustez de la API:
+  - Validación de `ObjectId` en rutas para evitar errores de Mongoose.
+  - Validación del campo `rating` para asegurar que sea un valor numérico válido.
+
+- Se ha añadido control de subida de archivos mediante Multer:
+  - Restricción de tipos de archivo permitidos (JPG, JPEG, PNG, WEBP).
+  - Límite de tamaño de archivo para evitar cargas excesivas.
+
+- Se ha implementado un middleware de manejo de errores global:
+  - Control de errores de Multer (tipo de archivo y tamaño).
+  - Manejo de errores de validación y formato de ID.
+  - Respuestas consistentes en caso de error.
 
 ---
 
